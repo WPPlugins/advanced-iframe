@@ -1,387 +1,503 @@
 <?php
-/* 
-Advanced iframe
-http://www.tinywebgallery.com/blog/advanced-iframe
-Michael Dempfle 
+/*
+Advanced iFrame Pro
+https://www.tinywebgallery.com/blog/advanced-iframe
+Michael Dempfle
 Administration include
 */
-?>   
-<script type="text/javascript">
-    function aiCheckInputNumber(intputField) {
-        intputField.value = intputField.value.split(' ').join('');
-        var f = intputField.value;
-        if (intputField.value == '') return;
-        var match = f.match(/^(\-){0,1}(\d+)(px|%|em|pt)?$/);
-        if (!match) {
-            alert("<?php _e("Please check the value you have entered. Only numbers with an optional px, %, em or pt are allowed", "advanced-iframe");?>");
-        }
-    } 
-</script> 
+?>
 <?php
+defined('_VALID_AI') or die('Direct Access to this location is not allowed.');
 
-function printDonation($devOptions) {
-echo '
-    <div id="icon-options-general" class="icon_ai">          
-    <br>           
-  </div><h2>';
-  _e('Pay what you want', 'advanced-iframe'); 
-  echo '</h2>  
-  <p>';
-  _e('You like this plugin? You got great support? Support the development with a small amount or buy something you would buy anyway over Trialpay and I will get a provision from them.', 'advanced-iframe'); 
-echo '</p>  
-  <p>    
-    <div style="float:left;width:150px;"><div>';
-    _e('Paypal:', 'advanced-iframe'); 
-    echo '</div><A target="_blank" HREF="https://www.paypal.com/cgi-bin/webscr?cmd=_xclick&business=paypal%40mdempfle%2ede&item_name=advanced%20iframe&item_number=Support%20Open%20Source&no_shipping=0&no_note=1&tax=0&currency_code=EUR&lc=EN&bn=PP%2dDonationsBF&charset=UTF%2d8"><img src="../wp-content/plugins/advanced-iframe/img/btn_donate_LG.gif"></A></div> <div style="float:left;width:70%;"><div>';
-    _e('Trialpay:', 'advanced-iframe'); 
-    echo '</div> <a target="_blank" href="http://www.trialpay.com/stores/tinywebgallery/advanced-iframe?tid=9amMLw9"><img src="../wp-content/plugins/advanced-iframe/img/btn_donate_LG.gif"></a><br />';
-    _e('How does a "free" donation work? Simply complete one offer from brands like Gap, FTP and Blockbuster and Trialpay will pay me a promotion. There are also free offers like installing an app on your smart phone. Please read the offers properly because there are also offers where you should NOT forget to cancel the offer in time. I don\'t want that you get something you don\'t want!', 'advanced-iframe');      
-    echo '
-    </div>
-    <div style="clear:both;" /> 
-     <table class="form-table">'; 
-    printTrueFalse($devOptions, __('Show this section at the bottom', 'advanced-iframe'), 'donation_bottom', __('Please move this section to the bottom if it bothers you or if you have already supported the development. Feel also free to contact me if you are missing a feature. Sorry for moving this section to the top but at the bottom it seems to be ignored completely.', 'advanced-iframe'));
-echo '     
-     </table>
-         <p>                   
-      <input class="button-primary" type="submit" name="update_iframe-loader" value="'; 
-      _e('Update Settings', 'advanced-iframe');
-echo '"/>             
-    </p>              
-  </p> 
-';
-}
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-functions.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-quickstart.php';
+global $aiVersion;
+global $isFreemius;
+global $isFreemiusMigration;
 
+$updated = false;
+$evanto = (file_exists(dirname(__FILE__) . "/includes/class-cw-envato-api.php"));
 if (is_user_logged_in() && is_admin()) {
-    $devOptions = $this->getAdminOptions();
-// print_r($devOptions);
+    $scrollposition = 0;
+    $devOptions = $this->getAiAdminOptions();
+    
+    if ($devOptions['admin_was_loaded'] === false) {
+        // we disable the check of the src.
+        $devOptions['check_iframe_url_when_load'] = 'false';
+        echo '<div class="error"><p><strong>';
+        _e('The administration was not loaded until the end last time. It seems the integrated check of the "URL" field failed and therefore "Check URL on load" and "Check iframes on save" are now disabled. You can enable this again on the "Options" tab. Check the description of this options what maybe caused this problem.', 'advanced-iframe');  
+        echo '</strong></p></div>';      
+    } 
+    
+    $devOptions['admin_was_loaded'] = false;    
+    update_option($this->adminOptionsName, $devOptions);
+    
+    if ($evanto) {
+      $devOptions['demo'] = 'false';
+    } else {
+      $devOptions['alternative_shortcode'] = '';
+    }
+    
+    
+    if (isset($_POST['scrollposition'])) {
+      $scrollposition = urlencode($_POST['scrollposition']); 
+    }
+    
+    $is_latest = true;
+    if ($evanto) {
+      $latest_version = $this->ai_getlatestVersion(); 
+      if ($latest_version != -1) {
+        if (version_compare ($latest_version, $aiVersion) === 1) { 
+             if (!(isset($devOptions['closed_messages']) &&  isset($devOptions['closed_messages']['show-version-message']))) {
+				echo '<div id="show-version-message" class="notice notice-success is-dismissible is-permanent-closable"><p><strong>';
+				echo  __('Version ', 'advanced-iframe')  .$latest_version. __(' of Advanced iFrame Pro is available. See the <a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-history" target="_blank">history</a> for details. Please download the latest version from your download page of codecanyon.', 'advanced-iframe');
+				echo '</strong></p></div>';
+			 }
+		   $is_latest = false;   
+        }  
+      } else {
+        $is_latest = true;
+      }
+    } else {
+      $is_latest = false;
+    }
+    
+    $current_tab = ($devOptions['donation_bottom'] === 'false') ? 0:1;   
+    if (isset($_POST['current_tab'])) {
+      $current_tab = urlencode($_POST['current_tab']); 
+    }
+	if (isset($_GET['current_tab'])) {
+      $current_tab = urlencode($_GET['current_tab']); 
+    }
+    $current_tab = aiProcessConfigActions($current_tab);
+        
     if (isset($_POST['update_iframe-loader'])) { //save option changes
         $adminSettings = array('securitykey', 'src', 'width', 'height', 'scrolling',
             'marginwidth', 'marginheight', 'frameborder', 'transparency',
             'content_id', 'content_styles', 'hide_elements', 'class',
-            'shortcode_attributes', 'url_forward_parameter', 'id', 'name', 
-            'onload', 'onload_resize', 'onload_scroll_top', 
+            'shortcode_attributes', 'url_forward_parameter', 'id', 'name',
+            'onload', 'onload_resize', 'onload_scroll_top', 'loading',
             'additional_js', 'additional_css', 'store_height_in_cookie', 'additional_height',
             'iframe_content_id', 'iframe_content_styles', 'iframe_hide_elements', 'version_counter',
-            'onload_show_element_only', 'donation_bottom', 
-            'include_url','include_content','include_height','include_fade','include_hide_page_until_loaded'
-            );                     
+            'onload_show_element_only', 'donation_bottom',
+            'include_url','include_content','include_height','include_fade','include_hide_page_until_loaded',
+            'onload_resize_width', 'resize_on_ajax', 'resize_on_ajax_jquery','resize_on_click',
+            'resize_on_click_elements','hide_page_until_loaded',
+            'show_part_of_iframe', 'show_part_of_iframe_x', 'show_part_of_iframe_y',
+            'show_part_of_iframe_width', 'show_part_of_iframe_height',
+            'show_part_of_iframe_new_window','show_part_of_iframe_new_url',
+            'show_part_of_iframe_next_viewports_hide', 'show_part_of_iframe_next_viewports',
+            'show_part_of_iframe_next_viewports_loop','style',
+            'use_shortcode_attributes_only','enable_external_height_workaround',
+            'keep_overflow_hidden','hide_page_until_loaded_external',
+            'onload_resize_delay', 'expert_mode', 'accordeon_menu',
+            'show_part_of_iframe_allow_scrollbar_vertical', 'show_part_of_iframe_allow_scrollbar_horizontal',
+            'hide_part_of_iframe','change_parent_links_target',
+            'change_iframe_links','change_iframe_links_target',
+            'iframe_redirect_url', 'show_part_of_iframe_style',
+            'map_parameter_to_url', 'iframe_zoom',
+            'tab_visible', 'tab_hidden','enable_responsive_iframe',
+            'allowfullscreen','iframe_height_ratio',
+            'show_iframe_loader', 'enable_lazy_load',
+            'enable_lazy_load_threshold','enable_lazy_load_fadetime',
+            'pass_id_by_url','include_scripts_in_footer',
+            'enable_lazy_load_manual', 'write_css_directly',
+            'resize_on_element_resize', 'resize_on_element_resize_delay',
+            'add_css_class_parent',
+            'auto_zoom','single_save_button','enable_lazy_load_manual_element',
+            'alternative_shortcode', 'load_jquery',
+            'show_iframe_as_layer', 'auto_zoom_by_ratio',
+            'add_iframe_url_as_param', 'add_iframe_url_as_param_prefix',
+			'add_iframe_url_as_param_direct', 'use_iframe_title_for_parent',
+            'reload_interval', 'iframe_content_css',
+            'additional_js_file_iframe', 'additional_css_file_iframe',
+            'add_css_class_iframe','iframe_zoom_ie8',
+            'enable_lazy_load_reserve_space','editorbutton',
+            'hide_content_until_iframe_color', 'include_html',
+            'enable_ios_mobile_scolling', 'sandbox',
+            'show_iframe_as_layer_header_file', 'show_iframe_as_layer_header_height',
+            'show_iframe_as_layer_header_position', 'show_iframe_as_layer_full',
+            'demo', 'show_part_of_iframe_zoom',
+            'external_height_workaround_delay',  
+            'add_document_domain','document_domain',
+            'multi_domain_enabled','check_shortcode',
+            'use_post_message', 'element_to_measure_offset',
+            'data_post_message', 'element_to_measure',
+            'show_iframe_as_layer_keep_content','roles',
+            'parent_content_css', 'debug_js',
+            'check_iframe_cronjob','check_iframe_cronjob_email',
+            'enable_content_filter', 'add_ai_external_local', 'title', 
+            'check_iframes_when_save','admin_was_loaded',
+            'check_iframe_url_when_load','modify_iframe_if_cookie',
+            'allow','safari_fix_url','external_scroll_top',
+            'change_iframe_links_href','delete_options_db',
+			'inline_config_file', 'replace_iframe_tags',
+			'check_iframe_batch_size', 'check_iframe_cronjob_email_always',
+			'remove_elements_from_height', 'add_ai_to_all_pages',
+			'show_part_of_iframe_media_query','remove_page_param_from_query',
+			'src_hide', 'purchase_code', 'cookie_samesite_filter',
+			'show_iframe_as_layer_autoclick_delay', 'show_iframe_as_layer_autoclick_hide_time',
+            'fullscreen_button','optimize_rendering',
+            'referrerpolicy', 'add_surrounding_p',
+            'custom','fullscreen_button_hide_elements',
+			'fullscreen_button_full','fullscreen_button_style',
+			'enable_ai_content_pages'
+            );                                                  
         if (!wp_verify_nonce($_POST['twg-options'], 'twg-options')) die('Sorry, your nonce did not verify.');
-        foreach ($adminSettings as $item) {
-             if ($item == 'version_counter') {
-                $text = rand(100000, 999999); 
-             } else {
-                $text = trim($_POST[$item]);
+        
+        if (!isset($_POST['action']) || $_POST['action'] !== 'reset') {
+          foreach ($adminSettings as $item) {
+             if ($item === 'version_counter') {
+                $text = rand(100000, 999999);
+             } else if ($item === 'additional_height') {
+                 $text = trim(trim($_POST[$item]),'px%emt'); // remove px...
+             } else  {
+                 if (isset($_POST[$item])) {
+                     $text = trim($_POST[$item], " \n\r\t\v\0,");
+                 } else {  
+                     if ($item === 'show_part_of_iframe' || $item === 'show_part_of_iframe_next_viewports_loop'
+                       || $item === 'show_iframe_loader' || $item === 'enable_lazy_load_manual' 
+                       || $item === 'show_part_of_iframe_next_viewports_hide' || $item === 'write_css_directly' 
+                       || $item === 'enable_responsive_iframe' || $item === 'enable_lazy_load'   
+                       || $item === 'accordeon_menu' 
+                       || $item === 'show_iframe_as_layer' || $item === 'add_iframe_url_as_param'
+					   || $item === 'add_iframe_url_as_param_direct' || $item === 'use_iframe_title_for_parent'
+                       || $item === 'auto_zoom' || $item === 'show_part_of_iframe_zoom'
+                       || $item === 'demo' ||  $item === 'enable_ios_mobile_scolling'
+                       || $item === 'store_height_in_cookie' || $item === 'show_iframe_as_layer_full'
+                       || $item === 'use_post_message' 
+                       || $item === 'enable_content_filter' || $item === 'add_ai_external_local'
+                       || $item === 'check_iframe_cronjob' ||  $item === 'modify_iframe_if_cookie'
+					   || $item === 'add_ai_to_all_pages' || $item === 'remove_page_param_from_query'
+                       || $item === 'hide_part_of_iframe' || $item === 'fullscreen_button') {
+                          $text = 'false';
+                     } else if ($item === 'resize_on_ajax_jquery' 
+                       || $item === 'show_iframe_as_layer_keep_content' ||  $item === 'admin_was_loaded' 
+					   || $item === 'single_save_button' || $item === 'multi_domain_enabled' ) {
+                         $text = 'true';
+                     } else if ($item === 'resize_on_element_resize_delay') {
+                         $text = '250';
+                     } else if ($item === 'show_iframe_as_layer_header_height') {
+                         $text = '100';
+                     } else if ($item === 'show_iframe_as_layer_header_position') {
+                         $text = 'top';
+                     } else if ($item === 'external_height_workaround_delay' || $item === 'element_to_measure_offset' ||
+                         $item === '$show_iframe_as_layer_autoclick_delay' || $item === 'show_iframe_as_layer_autoclick_hide_time')  {
+                         $text = '0';
+                     } else if ($item === 'element_to_measure' )  {
+                         $text = 'default';
+                     } else if ($item === 'check_iframe_batch_size' )  {
+                         $text = '100';
+                     } else if ($item === 'roles' || $item === 'inline_config_file')  {
+                         $text = 'none';
+                     } else {
+                         $text = '';
+                     }
+                 }
              }
-             // replace ' with "
-             $text = str_replace("'", '"' ,$text);
-             if (function_exists('sanitize_text_field')) {
+             
+             // Mixed single and double quotes are only allowed for the parameters below because they do support 
+             // shortcodes as input where both quotes are used.
+             if ($item != 'src' && $item != 'onload')  {  
+                 $text = str_replace('"',"'",$text);
+             } else if ($devOptions['src'] !== $text) {
+		         delete_transient( 'aip_cache_check_' . $devOptions['src']);
+			 }
+			 if ($item === 'purchase_code')  {				
+				if(!preg_match("/^([a-f0-9]{8})-(([a-f0-9]{4})-){3}([a-f0-9]{12})$/i", $text)) {
+					$text = '';
+				}
+			 }
+			 if ($item === 'enable_ai_content_pages' && $text === 'true') {
+				 flush_rewrite_rules();	 
+			 }
+             if ($item === 'roles') {
+                // roles can only be changed by administrators!
+                $user = wp_get_current_user();
+                if ( in_array( 'administrator', (array) $user->roles ) ) {
+                    $devOptions[$item] = stripslashes($text);
+                }
+             // replace ' with " 
+              } else if ($item === 'include_url' || $item === 'src') {
+                $text = str_replace('{', '__BRACKETS_OPEN__' ,$text);
+                $text = str_replace('}', '__BRACKETS_CLOSE__' ,$text);
+                $text = esc_url($text);
+                $text = str_replace('__BRACKETS_OPEN__', '{' ,$text);
+                $text = str_replace('__BRACKETS_CLOSE__' , '}' ,$text);
+                $devOptions[$item] = stripslashes($text);
+             } else if ($item === 'include_html') {
+                $text = wp_kses( $text, array(
+                    'strong' => array(),
+                    'br' => array(),
+                    'em' => array(),
+                    'p' => array(),
+                    'div' => array('id' => array(), 'class' => array(), 'style' => array()),
+                    'a' => array('href' => array(),'target' => array(), 'class' => array(), 'style' => array()),
+                    'img' => array('src' => array(), 'class' => array(), 'style' => array(), 'width' => array(), 'height')
+                ) );
+                $text =  balanceTags($text,true);
+                $devOptions[$item] = stripslashes($text);
+             } else if (function_exists('sanitize_text_field')) { 
                 $devOptions[$item] = stripslashes(sanitize_text_field($text));
              } else {
-                 $devOptions[$item] = stripslashes($text);
+                $devOptions[$item] = stripslashes($text);
              }
+             if ($item === 'id') {
+                $devOptions[$item] =  preg_replace("/\W/", "_", $text);
+                // remove trailing numbers
+                $devOptions[$item] = preg_replace('/^[0-9]+/', '', $devOptions[$item]);
+             }
+             
+             // we check if we have an invalid configuration!
+             if ($devOptions['shortcode_attributes'] === 'false' && $devOptions['use_shortcode_attributes_only'] === 'true') {
+                $devOptions['shortcode_attributes'] = 'true';
+                AdvancedIframeHelper::aiPrintError(__('You have set "Allow shortcode attributes" to "No" and "Use shortcode attributes only" to "Yes". This combination is not valid. "Allow shortcode attributes" was set to "Yes". Please check if this is what you  want. "Allow shortcode attributes" overrules "Use shortcode attributes only" if you set "Use shortcode attributes only" directly in the shortcode with use_shortcode_attributes_only="true".', "advanced-iframe"));
+                $scrollposition = 0;
+             }
+          }
+        } else {
+          $securitykey = $devOptions['securitykey'];
+          $it = $devOptions['install_date'];
+		  $pc = $devOptions['purchase_code'];
+          $devOptions = advancediFrame::iframe_defaults();
+          $devOptions['securitykey'] = $securitykey;
+          $devOptions['install_date'] = $it; 
+          $devOptions['purchase_code'] = $pc;		  
+		  delete_transient('aip_discount');
+		  delete_transient('aip_discount_message');
+		  delete_transient('aip_version');
+		  $this->resetMetaBoxes();  
         }
+                                                                                                                                                                                                                                                                                                                                                          if ($evanto && empty($devOptions['install_date'])) {        $devOptions['install_date'] = time();}
         update_option($this->adminOptionsName, $devOptions);
-        ?>          
-<div class="updated">               
-  <p><strong>      
-      <?php _e("Settings Updated.", "advanced-iframe");?></strong>               
-  </p>         
+
+        // create the external js file with the url of the wordpress installation
+        $this->saveExternalJsFile();
+        
+
+        $updated = true;
+    }
+
+// read closed postboxes;
+$current_user = wp_get_current_user();
+$closedArray = get_user_meta( $current_user->ID, 'closedpostboxes_toplevel_page_advanced-iframe', true );
+if (empty($closedArray)) {
+    $closedArray = array();
+}	
+
+// needs to be set after the save again.
+if ($evanto) {
+    $devOptions['demo'] = 'false';
+}
+$isDemo =  $devOptions['demo'] === 'true';
+    
+    if ($evanto && clearstatscache($devOptions)) {
+      AdvancedIframeHelper::aiPrintError('Yo'+'ur ver'+'sion of Adv'+'anced iFr'+'ame Pro s'+'eems to be an ill'+'egal co'+'py and is now wo'+'rking in the fr'+ 'eeware m'+'ode ag'+'ain.<br />Ple'+'ase get the of'+'fical v'+'ersion from co'+'decanyon or co'+'ntact the au'+'thor thr'+'ough code'+'canyon if you th'+'ink this is a fa'+'lse al'+'arm.');
+    }                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              if (clearstatscache($devOptions)) {$evanto = false; }
+    ?>
+<div id="ai" class="wrap">
+  <form id="ai_form" name="ai_form" method="post" action="admin.php?page=advanced-iframe">
+    <div id="wpadminbar" class="wp-core-ui ai-save-bar">
+        <div>
+        <input id="wpbarbutton" class="button-primary" type="submit" name="update_iframe-loader" value="<?php _e('Update Settings', 'advanced-iframe') ?>"/> <input id="wpresetbutton" class="button-secondary confirmation" name="update_iframe-loader" onclick="aiResetAiSettings();" type="submit" value="<?php _e('Reset Settings', 'advanced-iframe') ?>" />
+		<?php 
+            $updated_display_text = ($updated) ? 'visible' : 'hidden';
+        ?>
+           <div id="ai-updated-text" style="visibility:<?php echo $updated_display_text; ?>;"><?php
+           if (!isset($_POST['action']) ||  $_POST['action'] !== 'reset') {
+               _e("Settings updated.", "advanced-iframe");
+           } else {
+              _e("Settings reseted.", "advanced-iframe");   
+           }
+           ?></div> 
+        <input type="hidden" name="action" id="action" value="update">
+          
+        </div>     
+   </div>  
+<input type="hidden" id="scrollposition" name="scrollposition" value="0">    
+
+   <input type="hidden" id="current_tab" name="current_tab" value="<?php echo $current_tab; ?>">
+    
+    <?php 
+	wp_nonce_field('closedpostboxes', 'closedpostboxesnonce', false );
+	wp_nonce_field('twg-options', 'twg-options'); 
+	?>
+
+      <div id="icon-options-general" class="icon_ai show-always">
+      <br />
+      </div>
+<h1 class="show-always" class="full-width"><?php
+        _e('Advanced iFrame ', 'advanced-iframe');
+        if ($evanto) {
+        _e('Pro', 'advanced-iframe');
+        } 
+        echo ' <small>v' . $aiVersion. '</small>';  
+        if ($evanto) {
+          if ($is_latest) {
+            echo ' <small class="hide-print"><small><small>' . __('(Your installation is up to date - <a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-history" target="_blank">view history</a>)', 'advanced-iframe') . '</small></small></small>';  
+          } else {
+             echo ' <small class="hide-print"><small><small>' . __('(<a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-history" target="_blank">Version '.$latest_version.'</a> is available. <a href="https://codecanyon.net/downloads" target="_blank">Download</a> it from CodeCanyon and follow the <a href="https://1.envato.market/WQJ3O#item-description__upgrade" _target="blank">update instructions</a>!', 'advanced-iframe') . '</small></small></small>';
+          }
+        } else {
+           echo ' <small class="hide-print"><small><small>' . __('(<a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-history" target="_blank">view history</a>)', 'advanced-iframe') . '</small></small></small>';  
+        }
+		?>
+       </h1>
+        <?php
+ if ($isDemo) { ?>
+<div class="notice notice-success">
+  <p>
+     <strong>
+      <?php _e('The administration is running in the pro modus. The settings in blue are the ones from the <a target="_blank" href="https://1.envato.market/4nR50">pro version</a>. Everything which can be set by a shortcode is also working in the preview! Get the pro version at <a target="_blank" href="https://1.envato.market/4nR50">codecanyon</a>.', 'advanced-iframe'); ?>
+     </strong>
+  </p>
 </div>
 <?php
-    }
-    ?>     
-<style type="text/css">        table th {             text-align: left;         }      
-</style>
-<div class="wrap">        
-  <form method="post" action="options-general.php?page=advanced-iframe.php">             
-    <?php wp_nonce_field('twg-options', 'twg-options'); ?>              
-<?php
+}
+
+    $showRegMessage = empty($devOptions['purchase_code']) && !$isFreemius;
+	$viewsPercent = get_option('default_a_options') / 100;
+	
+	if ($evanto && $showRegMessage) {  
+		echo '<div id="show-registration-message" class="notice notice-success is-dismissible is-permanent-closable"><p><strong>';
+		echo  __('<p><p>Thank you for installing advanced iframe pro.</p><p>Please enter your purchase code on the <a href="#" class="enter-registration">options tab</a>. It will unlock all the additional features you purchased.<br>Without a purchase code the 10.000 views/month of the free version is active.</p>', 'advanced-iframe');
+		echo '</strong></p></p></div>';
+	} 
+	if (!$evanto && $viewsPercent > 100) {
+		echo '<div id="show-registration-message" class="notice notice-success is-dismissible is-permanent-closable"><p><strong>';
+		echo __('The monthly view li'.'mit of advanced iframe free is reached. A small no'.'tice is shown bel'.'ow all iframes.</>', 'advanced-iframe');	 
+		echo __('<p>Please update to the pro version. For more details go to the options tab.', 'advanced-iframe') . '</strong></p></div>';	
+	}
+
+	$showProMessage = !(isset($devOptions['closed_messages']) &&  isset($devOptions['closed_messages']['test-pro-admin']));
+	if (!$evanto && !$isDemo && $showProMessage) {  
+		echo '<div id="test-pro-admin" class="notice notice-success is-dismissible is-permanent-closable"><p><strong>';
+		if ($isFreemiusMigration) {
+		  $pricingUrl = get_admin_url() . 'admin.php?page=advanced-iframe-pricing&trial=true';
+		  echo __('Curious about the pro features? <a href="', 'advanced-iframe');
+		  echo $pricingUrl;
+		  echo __('">Start your 30-day free trial</a>.', 'advanced-iframe');
+		} else {
+		  echo  __('Curious about the pro features? Enable them on the <a href="#" class="enable-admin">options tab</a> and test them in the preview.', 'advanced-iframe');
+		}
+		echo '</strong></p></div>';
+	}    
+	
+	aiPostboxOpen("id-search", "Read this first", $closedArray, '48%', " show-always postbox-container-space"); 	   
+	echo __('If you start using advanced iframe please read the "<a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-checklist" target="_blank">Advanced iframe checklist</a>" first. Then continue with the quickstart guide on the options tab. After that continue with an iframe like described on the basic tab. Only if the iframe appears add additional features. Go to the <a href="//www.tinywebgallery.com/blog/advanced-iframe/demo-advanced-iframe-2-0" target="_blank">free</a> and the <a href="//www.tinywebgallery.com/blog/advanced-iframe/advanced-iframe-pro-demo" target="_blank">pro demos</a> page for running examples.', 'advanced-iframe');
+
+	echo '<p>';
+	echo renderExampleIcon("javascript:void();");
+	echo  __(' links to a working example of the feature. ', 'advanced-iframe');
+	echo '<br>';
+	echo renderExternalWorkaroundIcon(true);
+	echo  __(' shows that this setting is rendered in the ai_external.js. See the "<a id="external-workaround-link" href="#xss">External workaround</a>" tab for details.', 'advanced-iframe');
+	echo '</p>';
+	aiPostboxClose();   
+
+	
+	aiPostboxOpen("id-search", "Search", $closedArray, '48%', " show-always");  
+	_e('<input type="search" class="ai-input-search" placeholder="Search for settings" />
+	<div id="ai-input-search-result">
+	No settings found.
+	</div><div id="ai-input-search-result-show">&nbsp;</div>
+	<div style="clear:left;"></div>
+	<div id="ai-input-search-help">
+	The search does look for the search term in the label and the description of each setting on all tabs. Tabs with findings are marked yellow. Please use the browser search to search in the additional documentation that does exist in each section.
+	</div>', 'advanced-iframe');
+	aiPostboxClose();	
+
+	echo '<div class="clear"></div>';   
+	
+
+_e('<h2 class="nav-tab-wrapper show-always">', 'advanced-iframe');
 if ($devOptions['donation_bottom'] === 'false') {
-  printDonation($devOptions);
+  _e('<a id="tab_0" class="nav-tab options-tab nav-tab-active" href="#introduction"><span>Options</span></a>
+      <a id="tab_1" class="nav-tab" href="#basic"><span>Basic Settings</span></a>
+      <a id="tab_2" class="nav-tab advanced-settings-tab" href="#advanced"><span>Advanced Settings</span></a>
+      <a id="tab_3" class="nav-tab external-workaround" href="#external-workaround"><span>External workaround</span></a>
+      <a id="tab_4" class="nav-tab" href="#add-files"><span>Add/Include files</span></a>
+      <a id="tab_5" class="nav-tab help-tab" href="#help"><span>Help / FAQ</span></a>', 'advanced-iframe');
+} else {
+  _e('<a id="tab_1" class="nav-tab nav-tab-active" href="#basic"><span>Basic Settings</span></a>
+    <a id="tab_2" class="nav-tab advanced-settings-tab" href="#advanced"><span>Advanced Settings</span></a>
+    <a id="tab_3" class="nav-tab external-workaround" href="#external-workaround"><span>External workaround</span></a>
+    <a id="tab_4" class="nav-tab" href="#add-files"><span>Add/Include files</span></a>
+    <a id="tab_5" class="nav-tab help-tab" href="#help"><span>Help / FAQ</span></a>
+    <a id="tab_0" class="nav-tab options-tab" href="#introduction"><span>Options</span></a>', 'advanced-iframe');
 }
-?>   
-    <div id="icon-options-general" class="icon_ai">                   
-      <br>             
-    </div>        <h2>               
-      <?php _e('Advanced iframe default settings', 'advanced-iframe'); ?></h2>             
-    <p>               
-      <?php _e('This plugin will include any content an advanced iframe. Please enter the url and the size you want to include your page. You have a couple of additional default options which help to integrate your site better into your template. You can overwrite all of these settings by specifying the parameter in the shortcode. Please read the documentation after each field about the parameter you have to use.', 'advanced-iframe'); ?>              
-    </p>             
-    <p>               
-      <?php _e('Please use the following shortcode to include a page to your page: ', 'advanced-iframe'); ?> <strong>[advanced_iframe securitykey="<?php echo $devOptions['securitykey']; ?>"]</strong>             
-    </p>             
-    <table class="form-table">         
-<?php
-        printTextInput($devOptions, __('Security key', 'advanced-iframe'), 'securitykey', __('This is the security key which has to be used in the shorttag. This is mandatory because otherwise anyone who can create an article can insert a gallery as well.  The default security key was randomly generated during installation. Please change the key if you like. You should use this in combination with e.g. Page security to make sure that only the users you define can modify pages.', 'advanced-iframe'));
-        printTrueFalse($devOptions, __('Allow shortcode attributes', 'advanced-iframe'), 'shortcode_attributes', __('Allow to set attributes in the shortcode. All of the attributes can be overwritten in the shortcode if you set \'Yes\'. Otherwise the settings you specify here are used.', 'advanced-iframe'));
-        printTextInput($devOptions, __('Url', 'advanced-iframe'), 'src', __('Enter the full URL to your page. e.g. http://www.tinywebgallery.com. Shortcode attribute: src=""', 'advanced-iframe'));
-        printNumberInput($devOptions, __('Width', 'advanced-iframe'), 'width', __('The width of the iframe. You can specify the value in px or in %. If you don\'t specify anything px is assumed.  Shortcode attribute: width=""', 'advanced-iframe'));
-        printNumberInput($devOptions, __('Height', 'advanced-iframe'), 'height', __('The height of the iframe. You can specify the value in px or in %. If you don\'t specify anything px is assumed. Please note that % does most of the time does NOT give the expected result (e.g. 100% is only 150px) because the % are not from the iframe page but from the parent element. If you like something like that the iframe is resized to the content please read the \'<a href="#onload">Javascript iframe onload options</a>\' section below! Shortcode attribute: height=""', 'advanced-iframe'));
-        printAutoNo($devOptions, __('Scrolling', 'advanced-iframe'), 'scrolling', __('Defines if scrollbars are shown if the page is too big for your iframe. Please note: If you select \'Yes\' IE does always show scrollbars on many pages! So only use this if needed. Shortcode attribute: scrolling="auto" or scrolling="no"', 'advanced-iframe'));
-        printNumberInput($devOptions, __('Margin width', 'advanced-iframe'), 'marginwidth', __('The margin width of the iframe. You can specify the value in px. If you don\'t specify anything px is assumed.  Shortcode attribute: marginwidth=""', 'advanced-iframe'));
-        printNumberInput($devOptions, __('Margin height', 'advanced-iframe'), 'marginheight', __('The margin height of the iframe. You can specify the value in px. If you don\'t specify anything px is assumed.  Shortcode attribute: marginheight=""', 'advanced-iframe'));
-        printNumberInput($devOptions, __('Frame border', 'advanced-iframe'), 'frameborder', __('The frame border of the iframe. You can specify the value in px. If you don\'t specify anything px is assumed.  Shortcode attribute: frameborder=""', 'advanced-iframe'));
-        printTrueFalse($devOptions, __('Transparency', 'advanced-iframe'), 'transparency', __('If you like that the iframe is transparent and your background is shown you should set this to \'Yes\'. If this value is not set then the iframe is transparent in IE but transparent in e.g. Firefox. So by default you should leave this to \'Yes\'. Shortcode attribute: transparency="true" or transparency="false" ', 'advanced-iframe'));
-        printTextInput($devOptions, __('Class', 'advanced-iframe'), 'class', __('You can define a class for the iframe if you like. Shortcode attribute: class=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('URL forward parameters', 'advanced-iframe'), 'url_forward_parameter', __('Define the parameters that should be passed from the browser url to the iframe url. Please separate the parameters by \',\'. In e.g. TinyWebGallery this enables you to jump directly to an album or image although TinyWebGallery is included in an iframe. Shortcode attribute: url_forward_parameter=""', 'advanced-iframe'));
-        // new 1.4
-        printTextInput($devOptions, __('Id', 'advanced-iframe'), 'id', __('Enter the \'id\' attribute of the iframe. Shortcode attribute: id=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('Name', 'advanced-iframe'), 'name', __('Enter the \'name\' attribute of the iframe. Shortcode attribute: name=""', 'advanced-iframe'));
-                    ?>              
-    </table>             
-    <p>                   
-      <input class="button-primary" type="submit" name="update_iframe-loader" value="<?php _e('Update Settings', 'advanced-iframe') ?>"/>             
-    </p>             <br />        <h3>      
-      <?php _e('Advanced options', 'advanced-iframe') ?></h3>             
-    <p>               
-      <?php _e('With the following 3 options you can modify your template on the fly to give the iframe more space! At most templates you would have to create a page template with a special css and this is quite complicated. By using the options below your template is modified on the fly by jQuery. Please look at the screenshots to make these options more clear. The options are very useful for templates that have a top navigation because otherwise your menu is gone! If you still want to do this you should add a back link to the page. The examples below are for Twenty Ten, iNove and the default Wordpress theme.', 'advanced-iframe'); ?>              
-    </p>             
-    <table class="form-table">         
-<?php
-        printTextInput($devOptions, __('Hide elements', 'advanced-iframe'), 'hide_elements', __('This setting allows to hide elements when the iframe is shown. This can be used to hide the sidebar or the heading. Usage: If you want to hide a div you have to enter a hash (#) followed by the id e.g. #sidebar. If you want to hide a heading which is a &lt;h2&gt; you have to enter h2. You can define several elements separated by , e.g. #sidebar,h2. This gives you a lot more space to show the content of the iframe. To get the id of the sidebar go to Appearance -> Editor -> Click on \'Sidebar\' on the right side. Then look for the first \'div\' you find. The id of this div is the one you need. For some common templates the id is e.g. #menu, #sidebar, or #primary. For Twenty Ten and iNove you can remove the sidebar directly: Page attributes -> Template -> no sidebar. Wordpress default: \'#sidebar\'. I recommend to use firebug (see below) to find the elements and ids. You can use any valid jQuery selector pattern here! Shortcode attribute: hide_elements=""', 'advanced-iframe'));
+_e('
+</h2>
+', 'advanced-iframe');
+?>
 
-echo '</table><p>';               
-       _e('With the following 2 options you can modify the css of your parent page. The first option defines the id/class/element you want to modify and at the 2nd option you define the styles you want to change.', 'advanced-iframe');            
-echo '</p><table class="form-table">';       
-        
-        printTextInput($devOptions, __('Content id', 'advanced-iframe'), 'content_id', __('Some templates do not use the full width for their content and even most \'One column, no sidebar Page Template\' templates only remove the sidebar but do not change the content width. Set the e.g. id of the div starting with a hash (#) that defines the content.  You can use any valid jQuery selector pattern here! In the field below you then define the style you want to overwrite. For Twenty Ten and WordPress Default the id is #content, for iNove it is #main. You can also define more than one element. Please separate them by | and provide the styles below. Please read the note below how to find this id for other templates. #content|h2 means that you want to set a new style for the div content and the heading h2 below. Shortcode attribute: content_styles=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('Content styles', 'advanced-iframe'), 'content_styles', __('Define the styles that have to be overwritten to enable the full width. Most of the time have to modify some of the following attributes: width, margin-left, margin-right, padding-left. Please use ; as separator between styles. If you have defined more than one element above (Content id) please separate the different style sets with |. The default values are: Wordpress default: \'width:450px;padding-left:45px;\'. Twenty Ten: \'margin-left:20px;margin-right:240px\'. iNove: \'width:605px\'. Read the note below how to find these styles for other templates. If you have defined #content|h2 at the Content id you can e.g. set \'width:650px;padding-left:25px;|padding-left:15px;\'. Shortcode attribute: content_styles=""', 'advanced-iframe'));
-?>              
-    </table> 
-    <br id="howtoid" />            
-    <p>               
-      <?php _e('<strong>How to find the id and the attributes:</strong><ol><li>Manually: Go to Appearance -> Editor and select the page template. The you have to look with div elements are defined. e.g. container, content, main. Also classes can be defined here. Then you have to select the style sheet below and search for this ids and classes and look which one does define the width of you content.</li><li>Firebug: For Firefox you can use the plugin firebug to select the content element directly in the page. On the right side the styles are always shown. Look for the styles that set the width or any bigger margins. These are the values you can then overwrite by the settings above.</li><li><strong>Small jquery help</strong><br>Above you have to use the jQuery syntax:<p><ul><li>- tags - if you want to hide/modify a tag directly (e.g. h1, h2) simply use it directly e.g. h1,h2</li><li>- id - if you want to hide/modify an element where you have the id use #id</li><li>- class - if you want to hide/modify an element where you have the class use .class</li></ul></p>For more complex selectors please read the jQuery documentation.</li></ol>', 'advanced-iframe'); ?>              
-    </p>             
-    <p>                   
-      <input id="onload" class="button-primary" type="submit" name="update_iframe-loader" value="<?php _e('Update Settings', 'advanced-iframe') ?>"/>             
-    </p>        <br />                 <h3>      
-      <?php _e('Javascript iframe onload options', 'advanced-iframe') ?></h3>             
-    <p>         PLEASE READ THIS FIRST:              
-    </p>             
-    <p>Only if the content from the iframe comes from the <strong>same domain</strong> it is possible that the onload attribute can execute Javascript directly which does e.g. resize the iframe to the height of the content or scroll the parent window to the top. <br /> If this is the case you can use the settings below. If you want to include an iframe from a different domain please read the how-to "Enabling cross-site scripting XSS via an iframe" below where I explain how this can be done if you can modify the web site that should be included. So if you are on a different domain and cannot edit the iframe page no interaction between parent and iframe is possible!                 
-    </p>             
-    <table class="form-table">         
+<div style="clear:both;"></div>
+<div id="tab_wrapper">
 <?php
-        printTextInput($devOptions, __('Onload', 'advanced-iframe'), 'onload', __('Enter the \'onload\' script of the iframe you want to execute. You can enter Javascript that is executed when the iframe is loaded. Please check the next 2 settings first! There you find a solution for iframe resize and one for scrolling the parent to the top. Please note that the output is escaped for security reasons with the Wordpress function esc_js. So please define your Javascript functions in your parent page, read all needed parameters inside the functions and call this function here. I recommend only to use the following characters: a-zA-Z_0-9();. Also note that the 2 settings below also use the onload event. So if you set them to true the code is appended to your onload function. If you like a different order of the predefined functions (aiShowElementOnly(id,element); aiResizeIframe(this); and aiScrollToTop();) please set the settings below to \'No\' and enter them here directly. Shortcode attribute: onload=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('Show only one element', 'advanced-iframe'), 'onload_show_element_only', __('You can define which part of the page should be shown in the iframe. You can define the id (e.g. #id) or the class (.class) which should be shown. Be aware that all other elements below the body are removed! So if your css relies on a certain structure you have to add additional css by "Content id in iframe" below. Very often also a background is defined for the header which you should remove below. e.g. by setting background-image: none; in the body. This can be done at "Content id in iframe" and "Content styles in iframe" below. Shortcode attribute: onload_show_element_only=""', 'advanced-iframe'));
-   
-        printTrueFalse($devOptions, __('Resize iframe to content height', 'advanced-iframe'), 'onload_resize', __('If you like that the iframe is resized to the height of the content you should set this to \'Yes\'. Please note that this is done by Javascript! So if a user has Javascript deactivated or a not supported browser the iframe does not get resized. Please set the height of the iframe to the minimum pixels the iframe should have! Some web pages use 100% of the height. Specifying a too big value as height does not gives you the expected result. This setting generates the code onload="aiResizeIframe(this);" to the iframe. Shortcode attribute: onload_resize="true" or onload_resize="false" ', 'advanced-iframe'));
-        printHeightTrueFalse($devOptions, __('Store height in cookie', 'advanced-iframe'), 'store_height_in_cookie', __('If you enable the dynamic resize the value is calculated each time when the page is loaded. So each time it took a little time until the resize of the iframe is done. And this is visible sometimes if the content page loads very slow or is on a different domain or depends on the browser. By enabling this option the last calculated height is stored in a cookie and available right away. The iframe is then first resized to this height and later on when the new height comes it is updated. By default this is disabled because when you have dynamic content in the iframe it is possible that the iframe does not shrink. So please try this setting with your destination page. If you use several iframes please specify a different id for each iframe because the name of the cookie is ai-last-height-<id>. Shortcode attribute: store_height_in_cookie="true" or store_height_in_cookie="false" ', 'advanced-iframe'));
-        printHeightNumberInput($devOptions, __('Additional height', 'advanced-iframe'), 'additional_height', __('If you like that the iframe is higher than the calculated value you can add some extra height here. This number is then added to the calculated one. This is e.g. needed if one of your tested browsers displays a scrollbar because of 1 or 2 pixel. Or you have an invisible area that is shown by the click on a button that can increases the size of the page. This option is NOT possible when "Store height in cookie" is enabled because this would cause that the height will increase at each reload of the parent page. Shortcode attribute: additional_height=""', 'advanced-iframe'));
-        
-        printTrueFalse($devOptions, __('Scrolls the parent window to the top', 'advanced-iframe'), 'onload_scroll_top', __('If you like that if you click on a link in the iframe and the parent page should scroll to the top you should set this to \'Yes\'. Please note that this is done by Javascript! So if a user has Javascript deactivated no scrolling is done.   This setting generates the code onload="aiScrollToTop();" to the iframe. If you select the resize iframe as well then onload="aiResizeIframe(this);aiScrollToTop();" is generated. If you like a different order please enter the javascript functions directly in the onload parameter in the order you like. Shortcode attribute: onload_scroll_top="true" or onload_scroll_top="false" ', 'advanced-iframe'));
-                    ?>              
-    </table> 
-     <p>               
-      <?php _e('With the following 3 options you can modify the content of the iframe. <strong>IMPORTANT</strong>: This is only possible if the iframe comes from the <strong>same domain</strong> because of the <a href="http://en.wikipedia.org/wiki/Same_origin_policy" target="_blank">same origin policy</a> of Javascript. Please read the section "<a href="#howtoid">How to find the id and the attributes</a>" above how to find the right styles. If the content comes from a different domain you have to modify the iframe page by e.g. adding a Javascript function that is then called by the onload function you can set above.', 'advanced-iframe'); ?>              
-    </p>             
-    <table class="form-table">         
-<?php
-        printTextInput($devOptions, __('Hide elements in iframe', 'advanced-iframe'), 'iframe_hide_elements', __('This setting allows to hide elements inside the iframe. This can be used to hide a border or a heading. Usage: If you want to hide a div you have to enter a hash (#) followed by the id e.g. #header. If you want to hide a heading which is a &lt;h2&gt; you have to enter h2. You can define several elements separated by , e.g. #header,h2. I recommend to use firebug to find the elements and ids. You can use any valid jQuery selector pattern here! Shortcode attribute: iframe_hide_elements=""', 'advanced-iframe'));
-        
-echo '</table><p>';               
-       _e('With the following 2 options you can modify the css of your iframe if <strong>it is on the same domain</strong>. The first option defines the id/class/element you want to modify and at the 2nd option you define the styles you want to change.', 'advanced-iframe');            
-echo '</p><table class="form-table">';
-        
-        printTextInput($devOptions, __('Content id in iframe', 'advanced-iframe'), 'iframe_content_id', __('Set the id of the element starting with a hash (#) that defines element you want to modify the css.  You can use any valid jQuery selector pattern here! In the field below you then define the style you want to overwrite. You can also define more than one element. Please separate them by | and provide the styles below. Please read the note below how to find this id for other templates. #content|h2 means that you want to set a new style for the div content and the heading h2 below. Shortcode attribute: iframe_content_styles=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('Content styles in iframe', 'advanced-iframe'), 'iframe_content_styles', __('Define the styles that have to be overwritten to enable the full width. Most of the time have to modify some of the following attributes: width, margin-left, margin-right, padding-left. Please use ; as separator between styles. If you have defined more than one element above (Content id in iframe) please separate the different style sets with |. The default values are: Wordpress default: \'width:450px;padding-left:45px;\'. Twenty Ten: \'margin-left:20px;margin-right:240px\'. iNove: \'width:605px\'. Please read the note below how to find these styles for other templates. If you have defined #content|h2 at the Content id you can e.g. set \'width:650px;padding-left:25px;|padding-left:15px;\'. Shortcode attribute: iframe_content_styles=""', 'iframe_advanced-iframe'));
-?>              
-    </table>               
-    <p>                   
-      <input class="button-primary" type="submit" name="update_iframe-loader" value="<?php _e('Update Settings', 'advanced-iframe') ?>"/>             
-    </p>             
-    <p>        <h4>        
-        <?php _e('Enabling cross-site scripting XSS via an iframe', 'advanced-iframe') ?></h4> If the parent site and the iframe site are NOT on the same domain it is only possible to do the above stuff by including an additional iframe to the iframe page which runs again on the parent domain and can then access the functions there. A detailed documentation how this can be done is described here:                
-      <p>                 
-        <a target="_blank" href="http://www.codecouch.com/2008/10/cross-site-scripting-xss-using-iframes/">http://www.codecouch.com/2008/10/cross-site-scripting-xss-using-iframes</a>                  
-      </p>The following steps are needed:                
-      <ol>                 
-        <li>Don't use the onload options above (cookie and additional height does work).         
-        </li>                 
-        <li>The parent page has a Javascript function that resized the iframe         
-        </li>                 
-        <li>The iframe page has an additional hidden iframe, an onload attribute at the body and a javascript function         
-        </li>                 
-        <li>A page on the parent domain does exist that is included by the hidden iframe that calls the function on the parent page         
-        </li>               
-      </ol>For that features 'resize' and 'scroll to top' I have already prepared everything that you need on the parent domain. Therefore 2. and 4. are already done :). For 3. you have to do the following changes in your page that is included in the iframe:       
-      <br>                 
-      <ol>                       
-        <li> Add the following Javascript function to the header and <strong>check if the domain and wordpress root is correct</strong>!:                         
-        <p>                   &lt;script type="text/javascript"&gt;<br />            	&nbsp;&nbsp;&nbsp;&nbsp;function updateIframeHeight() {<br />            	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;var iframe = document.getElementById('hiddenIframe');<br />            	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;var newHeight = parseInt(document.body.scrollHeight,10);<br />            	&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;iframe.src = '           
-          <?php echo site_url(); ?> /wp-content/plugins/advanced-iframe/js/iframe_height.html?height=' + newHeight;<br />            	&nbsp;&nbsp;&nbsp;&nbsp;}<br />            	&lt;/script&gt;                          
-        </p>                         
-        </li>                       
-        <li>              Change &lt;body&gt; to &lt;body onload="updateIframeHeight()"&gt;:                        
-        </li>                       
-        <li>              Add the hidden iframe at the bottom of your body:                        
-        <p>              &lt;iframe id="hiddenIframe" style="visibility:hidden;" width="0" height="0" src="           
-          <?php echo site_url(); ?> /wp-content/plugins/advanced-iframe/js/iframe_height.html"&gt;Iframes not supported.&lt;/iframe&gt;                        
-        </p>                       
-        </li>                 
-      </ol>                                      
-    </p>             
-    <p>        For the 'scroll to top' functionality please replace <strong>iframe_height.html</strong> with <strong>iframe_scroll.html</strong> and remove the height variable. In the plugin folder is an example.html where both examples are shown. For "Show only one element" you also have to rewrite the Javscript because it would remove the hidden iframe as well. The example should point you to the right direction if you like to do something simelar. 
-    </p>          <h3>      
-      <?php _e('Additional files', 'advanced-iframe') ?></h3>             
-    <p>               
-      <?php _e('For some features in iframes additional css or js files are needed in the parent page. E.g. for the newest version of lytebox this is needed. Each of the files do get a version number which is randomly changed each time you save the settings. So if you cange the ccs or the js file you should save the settings once to make sure your users to get the new version right away and not a chached one.', 'advanced-iframe'); ?>              
-    </p>             
-    <table class="form-table">         
-<?php
-        printTextInput($devOptions, __('Additional css', 'advanced-iframe'), 'additional_css', __('If you want to include an additional css into the parent page please specify the path to this file here. The css file will be added into the header of the page. You can specify a full or relative url. If you specify a relative one /style.css means that the style.css is located in the main directory of Wordpress. Start relative urls with /. Shortcode attribute: additional_css=""', 'advanced-iframe'));
-        printTextInput($devOptions, __('Additional js', 'advanced-iframe'), 'additional_js', __('If you want to include an additional Javascript into the parent page please specify the path to this file here. The Javascript will be added after the iframe or if you use Wordpress >= 3.3 in the footer section. You can specify a full or relative url. If you specify a relative one /javascript.js means that the javascript.js is located in the main directory of Wordpress. Start relative urls with /. Shortcode attribute: additional_js=""', 'advanced-iframe'));
-                    ?>              
-    </table>             
-    <p>                   
-      <input id="onload" class="button-primary" type="submit" name="update_iframe-loader"                    value="<?php _e('Update Settings', 'advanced-iframe') ?>"/>             
-    </p>        <br />       
 
-  <div id="icon-options-general" class="icon_ai">                 
-    <br>           
-  </div>    <h2>         
-    <?php _e('Include content directly', 'advanced-iframe'); ?></h2>    
-     <p>         
-    <?php _e('You can also include content directly with jQuery. The page is loaded and the part you specify below is included by Javascript into the page. The cool thing is that you can specify an id or a class which specify the content area that should be included. This feature does only work if the page is loaded from the <strong>SAME</strong> domain. If you use the setting below no iframe is used anymore. So only include stuff that is for display only.<br/>Please note: Loading the external content is done after the page is fully loaded and takes some time. Therefore some extra settings below are possible to make the integration as invisible as possible. The included div has the id ai_temp_&gt;iframe_name&lt;. So if you need to overwrite some css you can put it in an extra file and add this in the section "Additional files" ', 'advanced-iframe');
-echo '<table class="form-table">';
-     printTextInput($devOptions, __('Include url', 'advanced-iframe'), 'include_url', __('Enter the full URL to your page you want to include. e.g. http://www.tinywebgallery.com. If you specify this then the page is included directly, the iframe settings above are not used and no iframe is included. Shortcode attribute: include_url=""', 'advanced-iframe'));
-     printTextInput($devOptions, __('Include content', 'advanced-iframe'), 'include_content', __('You can specify an id or a class which specify the content area that should be included. For an id please use e.g. #id, for a class use .class. Shortcode attribute: include_content=""', 'advanced-iframe')); 
-     printNumberInput($devOptions, __('Include_height', 'advanced-iframe'), 'include_height', __('You can specify the height of the content that should be included. If you do this the space for the content is already reserved and this prevents that you maybe see when the page gets updated. You should specify the value in px. Shortcode attribute: include_height=""', 'advanced-iframe'));
-     printNumberInput($devOptions, __('Include fade', 'advanced-iframe'), 'include_fade', __('You can specify a fade in time that is used when the content is done loading. If you leave this setting entry the content is shown right away. If you specify a time in milliseconds then this content is faded in in the given time. This does sometimes looks nicer than if the content suddenly appears. Shortcode attribute: include_fade=""', 'advanced-iframe'));
-     printTrueFalse($devOptions, __('Hide page until include is loaded', 'advanced-iframe'), 'include_hide_page_until_loaded', __('If you like to hide the whole page until the extra content is loaded you should set this to \'Yes\'. You should test this setting and decide what looks best for you. Shortcode attribute: include_hide_page_until_loaded="true" or include_hide_page_until_loaded="false" ', 'advanced-iframe'));
- echo '</table>';    
-    
-     ?> 
-   <p>                   
-      <input id="onload" class="button-primary" type="submit" name="update_iframe-loader"                    value="<?php _e('Update Settings', 'advanced-iframe') ?>"/>             
-    </p>        <br />         
-  </p>  
-  
-         
-  <div id="icon-options-general" class="icon_ai">                 
-    <br>           
-  </div>    <h2>         
-    <?php _e('Wordpress Flash Uploader, TinyWebGallery, Joomla Flash Uploader', 'advanced-iframe'); ?></h2>       
-  <p>         
-    <?php _e('This plugin is the extract for the iframe wrapper which was written for the TinyWebGallery. I needed an iframe wrapper that could do more than simply include a page. It needed to pass parameters to the iframe and modify the template on the fly to get more space for TWG. If you want to integrate TWG please use the "TinyWebGallery wrapper". It offers specific features only needed for the gallery. I hope this standalone wrapper is useful for other Wordpress users as well.', 'advanced-iframe'); ?>        
-  </p>       
-  <p>         
-    <?php _e('Please take a look at my other projects: Wordpress Flash Uploader, TinyWebGallery, Joomla Flash Uploader or TWG Flash Uploader. If you like TWG or one of my other projects like JFU, WFU or TFU you should consider to register because you can use all products with one single license and get all features of the gallery and a complete upload solution as well.', 'advanced-iframe'); ?>        
-  </p>       
-  <p>         
-    <?php _e('Please go <a href="http://www.tinywebgallery.com" target="_blank">www.tinywebgallery.com</a> for details.', 'advanced-iframe'); ?>        
-  </p>
-  <?php
+if ($devOptions['donation_bottom'] === 'false') {
+  echo '<section id="section-quickstart" class="tab_0">';
+  printDonation($devOptions, $evanto, $closedArray);
+  echo "</div>";
+  echo '</section>';
+}
+
+echo '<section id="section-default" class="tab_1">';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-default.php';
+echo '</section><section id="section-advanced" class="tab_2">';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-advanced.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-resize.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-modify-iframe.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-modify-parent.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-zoom.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-lazy-load.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-parameters.php';
+echo '</div>';
+echo '</section><section id="section-external-workaround" class="tab_3">';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-external-workaround.php';
+echo '</section><section id="section-add-files" class="tab_4">';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-add-files.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-include-directly.php';
+echo '</section><section  id="section-help" class="tab_5">';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-video.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-faq.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-forum.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-support.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-find-id.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-jquery.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-browser.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-help-post.php';
+include_once dirname(__FILE__) . '/includes/advanced-iframe-admin-twg.php';
+echo '</section>';
 if ($devOptions['donation_bottom'] === 'true') {
-  printDonation($devOptions);
+  echo '<section id="section-quickstart" class="tab_0">';
+  printDonation($devOptions, $evanto, $closedArray);
+  echo "</div>";
+  echo '</section>';
 }
-?>        
-</form>   
-</div>           
+?>
+</div>
+
+</form>
+</div>
+<script type="text/javascript">
+jQuery(function() {
+  if (typeof aiInitAdminConfiguration == 'function') { 
+    aiInitAdminConfiguration(<?php echo ($evanto) ? "true" : "false"; ?>,'false');  
+  } else {
+	 setTimeout(function() {
+	   aiInitAdminConfiguration(<?php echo ($evanto) ? "true" : "false"; ?>,<?php echo '"' .$devOptions['accordeon_menu'] . '"'; ?>);  
+     }, 100); 
+  }
+  document.getElementById('tab_<?php echo $current_tab; ?>').click(); 
+  setTimeout(function() {
+    jQuery(document).scrollTop(<?php echo $scrollposition; ?>);
+    aiAccTime = 400;
+  }, 100);
+});
+</script>
 <?php 
-}
-function printTrueFalse($options, $label, $id, $description) {
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      ';
-    echo '<input type="radio" id="' . $id . '" name="' . $id . '" value="true" ';
-    if ($options[$id] == "true") {
-        echo 'checked="checked"';
-    }
-    echo ' /> ' . __('Yes', 'advanced-iframe') . '&nbsp;&nbsp;<input type="radio" id="' . $id . '" name="' . $id . '" value="false" ';
-    if ($options[$id] == "false") {
-        echo 'checked="checked"';
-    }
-    echo '/> ' . __('No', 'advanced-iframe') . '<br>
-    <em>' . $description . '</em></td>
-    </tr>
-    ';
-}
-function printAutoNo($options, $label, $id, $description) {
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      ';
-    echo '<input type="radio" id="' . $id . '" name="' . $id . '" value="auto" ';
-    if ($options[$id] == "auto") {
-        echo 'checked="checked"';
-    }
-    echo ' /> ' . __('Yes', 'advanced-iframe') . '&nbsp;&nbsp;<input type="radio" id="' . $id . '" name="' . $id . '" value="no" ';
-    if ($options[$id] == "no") {
-        echo 'checked="checked"';
-    }
-    echo '/> ' . __('No', 'advanced-iframe') . '<br>
-    <em>' . $description . '</em></td>
-    </tr>
-    ';
-}
-function printTextInput($options, $label, $id, $description, $type = 'text') {
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      <input name="' . $id . '" type="' . $type . '" size="90" id="' . $id . '" value="' . esc_attr($options[$id]) . '"  /><br>
-      <em>' . $description . '</em></td>
-      </tr>
-      ';
-}
-function printNumberInput($options, $label, $id, $description, $type = 'text') {
-    if (!isset($options[$id])) {
-      $options[$id] = 'false';
-    }
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      <input name="' . $id . '" type="' . $type . '" size="90" id="' . $id . '" onblur="aiCheckInputNumber(this)" value="' . esc_attr($options[$id]) . '"  /><br>
-      <em>' . $description . '</em></td>
-      </tr>
-      ';
-}
-
-function printHeightTrueFalse($options, $label, $id, $description) {
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      ';
-    echo '<input onclick="aiDisableHeight();" type="radio" id="' . $id . '" name="' . $id . '" value="true" ';
-    if ($options[$id] == "true") {
-        echo 'checked="checked"';
-    }
-    echo ' /> ' . __('Yes', 'advanced-iframe') . '&nbsp;&nbsp;<input onclick="aiEnableHeight();"  type="radio" id="' . $id . '" name="' . $id . '" value="false" ';
-    if ($options[$id] == "false") {
-        echo 'checked="checked"';
-    }
-    echo '/> ' . __('No', 'advanced-iframe') . '<br>
-    <em>' . $description . '</em></td>
-    </tr>
-    ';
-}
-
-function printHeightNumberInput($options, $label, $id, $description, $type = 'text') {
-    if (!isset($options[$id])) {
-      $options[$id] = 'false';
-    }
-    
-    $disabled = '';
-    if ($options['store_height_in_cookie'] == 'true') {
-       $disabled = ' readonly="readonly" ';
-       $options[$id] = '0'; 
-    }
-    
-    echo '
-      <tr valign="top">
-      <th scope="row">' . $label . '</th>
-      <td>
-      <input ' . $disabled . ' name="' . $id . '" type="' . $type . '" size="90" id="' . $id . '" onblur="aiCheckInputNumber(this)" value="' . esc_attr($options[$id]) . '"  /><br>
-      <em>' . $description . '</em></td>
-      </tr>
-      ';
-}
-
+  $devOptions['admin_was_loaded'] = true;    
+  update_option($this->adminOptionsName, $devOptions);
+} 
 ?>
