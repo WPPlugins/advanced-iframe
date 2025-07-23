@@ -7,7 +7,7 @@ _e('Please use the forum for support. Make sure to enable the "Check shortcode" 
 echo "</p>";
 ?>
 <p>
-  <a href="https://www.tinywebgallery.com/en/forum.php" target="_blank" id="faq"
+  <a href="https://www.advanced-iframe.com/forum" target="_blank" id=""
      class="button-primary"><?php _e('Go to the forum', 'advanced-iframe'); ?></a>
 </p>
 <?php

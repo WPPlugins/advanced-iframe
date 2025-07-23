@@ -2,7 +2,10 @@
 defined('_VALID_AI') or die('Direct Access to this location is not allowed.');
 
 aiPostboxOpen("id-help-jquery", "Small jQuery help", $closedArray, "100%", " show-always");
-?>
+
+$showHelp = $isFreemiusMigration && (($ai_fs->is_registered() && $ai_fs->is_tracking_allowed()) || $ai_fs->can_use_premium_code__premium_only());
+
+if ($showHelp) { ?>
   <p>
     <?php _e('You can use jQuery selector patterns directly to identify the elements you want to modify at some of the settings. This plugin does use this selectors than at the right place. This is already an advanced topic if you are not familiar with jQuery.', 'advanced-iframe') ?>
   </p>
@@ -139,8 +142,8 @@ aiPostboxOpen("id-help-jquery", "Small jQuery help", $closedArray, "100%", " sho
 		<li>$("a[href$=.pdf]") selects all &lt;a&gt; elements that possess an href attribute that ends in .pdf</li>
         <li>$("a[href=\'example.html\']") selects all &lt;a&gt; elements that has the href example.html</li>
         <li>$("a[href*=\'example.html\']") selects all &lt;a&gt; elements where the href does contain example.html</li>
-        <li>$("a[href^=\'https://www.tinywebgallery.com\']") selects all &lt;a&gt; elements that has a href that starts with https://www.tinywebgallery.com</li>
-        <li>$("a:not([href^=\'https://www.tinywebgallery.com\'])") selects all &lt;a&gt; elements that has a href that does NOT start with https://www.tinywebgallery.com. This can be used to detect external links and add target="_blank" there.</li>
+        <li>$("a[href^=\'https://www.advanced-iframe.com\']") selects all &lt;a&gt; elements that has a href that starts with https://www.advanced-iframe.com</li>
+        <li>$("a:not([href^=\'https://www.advanced-iframe.com\'])") selects all &lt;a&gt; elements that has a href that does NOT start with https://www.advanced-iframe.com. This can be used to detect external links and add target="_blank" there.</li>
         <li>$("button[id*=test]") selects all buttons whose id attributes contain test</li>
         <li>$("tr:not(.keep)") selects all table row that don\'t have the class "keep"</li>
         <li>$("table:nth-child(1)") selects the 2nd row of a table</li>
@@ -164,6 +167,11 @@ aiPostboxOpen("id-help-jquery", "Small jQuery help", $closedArray, "100%", " sho
        </ul>
       </div>
       ', 'advanced-iframe');
+} else {
+    echo '<p>';
+    _e('This help is available for PRO users or if you OPT-IN.', 'advanced-iframe');
+    echo '</p>';
+}
 
 aiPostboxClose();
 ?>
